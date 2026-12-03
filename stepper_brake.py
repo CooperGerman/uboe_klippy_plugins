@@ -36,6 +36,7 @@ class StepperBrake:
         self._stepper_enable_hooked = False
         self._patched = False
         self._pin_obj = None  # Reference to output_pin object
+        self._last_brake_command = None
         logger.info(f"StepperBrake initialized: name={self.name}, pin={self.pin}, steppers={self.stepper_names}")
 
         # Register G-code commands immediately
@@ -146,11 +147,22 @@ class StepperBrake:
     def _augment_stepper_with_brake(self, stepper):
         """Tag a stepper so its brake state can be tracked."""
         stepper._brake_engaged = True  # Default to engaged at startup
-        self.brake_configs.append({'stepper': stepper, 'name': stepper.get_name()})
+        movement_callback = lambda print_time: self._on_stepper_movement(
+            stepper, print_time
+        )
+        self.brake_configs.append({
+            'stepper': stepper,
+            'name': stepper.get_name(),
+            'movement_callback': movement_callback,
+        })
 
     def _set_all_brakes(self, print_time, engage):
         """Set the shared brake pin and sync all per-stepper state flags."""
+        command = (print_time, engage)
+        if command == self._last_brake_command:
+            return
         self._pin_obj.set_digital(print_time, 1 if engage else 0)
+        self._last_brake_command = command
         for cfg in self.brake_configs:
             cfg['stepper']._brake_engaged = engage
 
@@ -166,12 +178,31 @@ class StepperBrake:
             try:
                 enable_tracking = stepper_enable.lookup_enable(name)
                 enable_tracking.register_state_callback(self._on_stepper_enable_change)
+                if self.release_on_move:
+                    cfg['stepper'].add_active_callback(
+                        cfg['movement_callback']
+                    )
                 hooked += 1
                 logger.info(f"Hooked stepper_enable state callback for {name}")
             except Exception as e:
                 logger.warning(f"Could not hook stepper_enable for {name}: {e}")
         if hooked:
             self._stepper_enable_hooked = True
+
+    def _on_stepper_movement(self, stepper, print_time):
+        """Release an engaged brake when its already-enabled stepper moves."""
+        stepper.add_active_callback(
+            next(
+                cfg['movement_callback']
+                for cfg in self.brake_configs
+                if cfg['stepper'] is stepper
+            )
+        )
+        if any(
+            cfg['stepper']._brake_engaged for cfg in self.brake_configs
+        ):
+            self._set_all_brakes(print_time, False)
+            logger.debug("Auto-released brakes before stepper movement")
 
     def _on_stepper_enable_change(self, print_time, is_enabled):
         """Called when any braked stepper's enable state changes.

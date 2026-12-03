@@ -90,8 +90,15 @@ stateDiagram-v2
 Every enable-state transition reasserts the configured brake state. This ensures
 the physical pin is corrected on the next motor enable or disable even if a
 manual or external change left it different from the plugin's software state.
-With a shared brake pin, multiple steppers may issue the same pin command at
-the same `print_time`.
+With a shared brake pin, duplicate callbacks for multiple steppers at the same
+`print_time` and desired state are coalesced into one MCU command. Reassertion is
+still issued on each later transition, even when the desired state is unchanged.
+
+When `release_on_move` is enabled, the plugin also watches each braked stepper
+for movement after it is already enabled. If a manual brake-engage command set
+the brake while the driver remained enabled, the next movement releases the
+brake automatically. Movement cannot be rejected at this point because Klipper
+has already queued it; release-before-motion is the safe supported policy.
 
 ---
 
