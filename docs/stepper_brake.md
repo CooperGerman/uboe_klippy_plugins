@@ -80,14 +80,18 @@ stateDiagram-v2
 
     Released --> Engaged : motor_disable\n(M84 / M18 /\nend-of-print)
 
-    Engaged --> Engaged : motor_disable\n(already engaged — no-op)
-    Released --> Released : motor_enable\n(already released — no-op)
+    Engaged --> Engaged : motor_disable\n(reassert engaged)
+    Released --> Released : motor_enable\n(reassert released)
 
     Released --> Engaged : Emergency stop\n(MCU shutdown_value → physical LOW)
     Engaged --> Engaged : Emergency stop\n(already engaged — no-op)
 ```
 
-The no-op guards prevent writing the shared GPIO pin twice when multiple braked steppers are disabled together in `motor_off()` (both `stepper_x` and `stepper_z` fire the callback at the same `print_time`).
+Every enable-state transition reasserts the configured brake state. This ensures
+the physical pin is corrected on the next motor enable or disable even if a
+manual or external change left it different from the plugin's software state.
+With a shared brake pin, multiple steppers may issue the same pin command at
+the same `print_time`.
 
 ---
 

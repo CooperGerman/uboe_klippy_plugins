@@ -182,20 +182,17 @@ class StepperBrake:
         Both contexts are safe for direct set_digital() same pattern as the
         stepper enable pin itself. No lookahead indirection needed.
 
-        The callback is registered for every braked stepper, so it fires once
-        per stepper per event. The any_engaged/any_released guards ensure the
-        shared brake pin is only written once regardless of stepper count.
+        Reassert the pin state on every enable transition.  The software state
+        flags cannot detect pin changes made outside this plugin, so skipping a
+        write when those flags already match could leave the physical brake in
+        an unsafe state.
         """
         if is_enabled:
-            if self.release_on_move and any(
-                cfg['stepper']._brake_engaged for cfg in self.brake_configs
-            ):
+            if self.release_on_move:
                 self._set_all_brakes(print_time, False)
                 logger.debug("Auto-released brakes on motor enable")
         else:
-            if self.engage_on_motor_off and any(
-                not cfg['stepper']._brake_engaged for cfg in self.brake_configs
-            ):
+            if self.engage_on_motor_off:
                 self._set_all_brakes(print_time, True)
                 logger.debug("Auto-engaged brakes on motor disable")
 
