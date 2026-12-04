@@ -692,6 +692,7 @@ class BedExpansionStateTests(unittest.TestCase):
                 "mesh_max": None,
             })
             plugin.rehome_z_before_scan = True
+            plugin.measure_home_drift = False
             plugin.reactor.current_time = 10.
             bed_mesh = SimpleNamespace(
                 bmc=SimpleNamespace(probe_mgr=SimpleNamespace(
@@ -726,6 +727,7 @@ class BedExpansionStateTests(unittest.TestCase):
             })
             plugin.relevel_before_scan = True
             plugin.rehome_z_before_scan = True
+            plugin.measure_home_drift = False
             plugin._find_leveler = lambda: (
                 SimpleNamespace(), "QUAD_GANTRY_LEVEL")
             bed_mesh = SimpleNamespace(
@@ -785,7 +787,8 @@ class BedExpansionStateTests(unittest.TestCase):
                     else default))
 
             self.assertEqual(plugin._measure_home_drift(), 0.)
-            self.assertEqual(plugin._measure_home_drift(), .025)
+            self.assertAlmostEqual(
+                plugin._measure_home_drift(), .025)
             self.assertEqual(
                 plugin.gcode.scripts,
                 [
