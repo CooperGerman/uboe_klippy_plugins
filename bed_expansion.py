@@ -93,6 +93,11 @@ class BedExpansion:
             "rehome_z_before_scan", True)
         self.relevel_before_scan = config.getboolean(
             "relevel_before_scan", True)
+        self.qgl_macro = config.get(
+            "qgl_macro", "QUAD_GANTRY_LEVEL").strip()
+        if not self.qgl_macro or "\n" in self.qgl_macro:
+            raise config.error(
+                "qgl_macro must be a single non-empty G-code command")
         self.mesh_reject_tolerance = config.getfloat(
             "mesh_reject_tolerance", .1, minval=0.)
         self.mesh_retries = config.getint(
@@ -257,7 +262,7 @@ class BedExpansion:
     def _find_leveler(self):
         leveler = self.printer.lookup_object("quad_gantry_level", None)
         if leveler is not None:
-            return leveler, "QUAD_GANTRY_LEVEL"
+            return leveler, self.qgl_macro
         leveler = self.printer.lookup_object("z_tilt", None)
         if leveler is not None:
             return leveler, "Z_TILT_ADJUST"

@@ -130,6 +130,7 @@ stable_window: 5
 park_macro: PARK
 rehome_z_before_scan: True
 relevel_before_scan: True
+qgl_macro: QUAD_GANTRY_LEVEL
 render_on_finish: True
 render_mode: baseline
 render_view: surface
@@ -156,7 +157,8 @@ flow; the only plugin timer wake is the next scan deadline.
 The plugin:
 
 1. Homes X/Y/Z when necessary.
-2. Runs `QUAD_GANTRY_LEVEL` or `Z_TILT_ADJUST` when either module is present.
+2. Runs `qgl_macro` for quad-gantry printers (default:
+   `QUAD_GANTRY_LEVEL`) or `Z_TILT_ADJUST` when a Z-tilt module is present.
 3. Sets the requested bed target and lets Klipper's `TEMPERATURE_WAIT` detect
    when the sensor has reached it.
 4. Clears the active mesh, reruns QGL/Z-tilt when configured, and rehomes Z

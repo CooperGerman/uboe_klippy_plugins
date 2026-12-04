@@ -155,6 +155,7 @@ class BedExpansionStateTests(unittest.TestCase):
         plugin.park_macro = "PARK"
         plugin.rehome_z_before_scan = False
         plugin.relevel_before_scan = False
+        plugin.qgl_macro = "QUAD_GANTRY_LEVEL"
         plugin.render_on_finish = False
         plugin.mesh_reject_tolerance = .1
         plugin.mesh_retries = 1
@@ -739,6 +740,25 @@ class BedExpansionStateTests(unittest.TestCase):
                 "BED_MESH_CALIBRATE "
                 "PROFILE=__bed_expansion_analysis__",
             ])
+
+    def test_qgl_macro_override_is_used(self):
+        with tempfile.TemporaryDirectory() as output_dir:
+            plugin = self.make_plugin(output_dir)
+            plugin.qgl_macro = (
+                "_QUAD_GANTRY_LEVEL horizontal_move_z=1 "
+                "retry_tolerance=0.04")
+            plugin.printer = SimpleNamespace(
+                lookup_object=lambda name, default=None: (
+                    SimpleNamespace()
+                    if name == "quad_gantry_level" else default))
+
+            _, command = plugin._find_leveler()
+
+            self.assertEqual(
+                command,
+                "_QUAD_GANTRY_LEVEL horizontal_move_z=1 "
+                "retry_tolerance=0.04",
+            )
 
     def test_load_restores_saved_sample_and_optional_profile(self):
         with tempfile.TemporaryDirectory() as output_dir:
