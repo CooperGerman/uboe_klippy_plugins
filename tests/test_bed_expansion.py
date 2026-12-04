@@ -154,6 +154,10 @@ class BedExpansionStateTests(unittest.TestCase):
         plugin.timer = object()
         plugin.park_macro = "PARK"
         plugin.rehome_z_before_scan = False
+        plugin.measure_home_drift = True
+        plugin.home_drift_baseline = None
+        plugin.current_home_drift_mm = 0.
+        plugin.cumulative_home_drift_mm = 0.
         plugin.relevel_before_scan = False
         plugin.qgl_macro = "QUAD_GANTRY_LEVEL"
         plugin.render_on_finish = False
@@ -759,6 +763,40 @@ class BedExpansionStateTests(unittest.TestCase):
                 "_QUAD_GANTRY_LEVEL horizontal_move_z=1 "
                 "retry_tolerance=0.04",
             )
+
+    def test_home_drift_uses_fixed_reference_probe(self):
+        with tempfile.TemporaryDirectory() as output_dir:
+            plugin = self.make_plugin(output_dir)
+            readings = iter([0.1, 0.125])
+            probe = SimpleNamespace(
+                get_offsets=lambda: (14., -7., -1.),
+                get_status=lambda eventtime: {
+                    "last_z_result": next(readings),
+                },
+            )
+            bed_mesh = SimpleNamespace(
+                bmc=SimpleNamespace(
+                    probe_mgr=SimpleNamespace(
+                        get_zero_ref_pos=lambda: (296., 300.675))))
+            plugin.printer = SimpleNamespace(
+                lookup_object=lambda name, default=None: (
+                    probe if name == "probe"
+                    else bed_mesh if name == "bed_mesh"
+                    else default))
+
+            self.assertEqual(plugin._measure_home_drift(), 0.)
+            self.assertEqual(plugin._measure_home_drift(), .025)
+            self.assertEqual(
+                plugin.gcode.scripts,
+                [
+                    "G0 X282.000000 Y307.675000",
+                    "PROBE SAMPLES=1 SAMPLES_TOLERANCE_RETRIES=0",
+                    "G0 X282.000000 Y307.675000",
+                    "PROBE SAMPLES=1 SAMPLES_TOLERANCE_RETRIES=0",
+                ],
+            )
+            self.assertAlmostEqual(
+                plugin.cumulative_home_drift_mm, .025)
 
     def test_load_restores_saved_sample_and_optional_profile(self):
         with tempfile.TemporaryDirectory() as output_dir:

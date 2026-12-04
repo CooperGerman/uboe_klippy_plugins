@@ -129,12 +129,14 @@ metric: max_abs
 stable_window: 5
 park_macro: PARK
 rehome_z_before_scan: True
+measure_home_drift: True
 relevel_before_scan: True
 qgl_macro: QUAD_GANTRY_LEVEL
 render_on_finish: True
 render_mode: baseline
 render_view: surface
 render_data_source: mesh
+render_apply_home_drift: True
 render_fps: 1
 render_dpi: 80
 render_z_exaggeration: 2
@@ -161,7 +163,9 @@ The plugin:
    `QUAD_GANTRY_LEVEL`) or `Z_TILT_ADJUST` when a Z-tilt module is present.
 3. Sets the requested bed target and lets Klipper's `TEMPERATURE_WAIT` detect
    when the sensor has reached it.
-4. Clears the active mesh, reruns QGL/Z-tilt when configured, and rehomes Z
+4. Clears the active mesh, reruns QGL/Z-tilt when configured, probes the fixed
+   zero-reference position to measure drift from the previous Z home, and
+   rehomes Z
    immediately before each scan. Releveling removes accumulating gantry tilt so
    each sample matches the geometry established by a print-start leveling
    procedure.
@@ -323,6 +327,9 @@ allow overriding its destination and playback speed. `--view heatmap` creates
 the 2D top view; `--view surface` creates an isometric 3D mesh.
 `--data-source mesh` uses Klipper's smoother interpolated bed mesh and is the
 default; `--data-source probed` visualizes only the raw sampled probe grid.
+By default, accumulated Z-home drift is added back using a probe at the mesh
+zero-reference position before each rehome. Use `--no-apply-home-drift` to view
+the traditional Z-home-centered mesh.
 `--z-exaggeration` multiplies the visual vertical scale for surface views and
 defaults to 2; use 1 for the base scale or 3 for stronger deformation.
 Rendering modes are:

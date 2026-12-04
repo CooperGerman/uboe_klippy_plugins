@@ -91,6 +91,8 @@ class BedExpansion:
             self.park_macro = self.park_macro.strip()
         self.rehome_z_before_scan = config.getboolean(
             "rehome_z_before_scan", True)
+        self.measure_home_drift = config.getboolean(
+            "measure_home_drift", True)
         self.relevel_before_scan = config.getboolean(
             "relevel_before_scan", True)
         self.qgl_macro = config.get(
@@ -128,6 +130,8 @@ class BedExpansion:
         if self.render_data_source not in ("mesh", "probed"):
             raise config.error(
                 "render_data_source must be mesh or probed")
+        self.render_apply_home_drift = config.getboolean(
+            "render_apply_home_drift", True)
         self.heatsoak_profiles = self._load_heatsoak_profiles(
             config.get("heatsoak_profiles", "{}"), config.error)
         self.save_wait_profile = config.getboolean(
@@ -148,6 +152,9 @@ class BedExpansion:
         self.last_valid_z_mesh = None
         self.last_mesh_rejected = False
         self.consecutive_rejected_meshes = 0
+        self.home_drift_baseline = None
+        self.current_home_drift_mm = 0.
+        self.cumulative_home_drift_mm = 0.
         self.last_error = None
         self.analysis_started_at = None
         self.phase_started_at = None
@@ -288,6 +295,54 @@ class BedExpansion:
                 % self.config_name)
             self.park_warning_sent = True
 
+    def _measure_home_drift(self):
+        probe = self.printer.lookup_object("probe", None)
+        bed_mesh = self.printer.lookup_object("bed_mesh")
+        probe_manager = getattr(bed_mesh.bmc, "probe_mgr", None)
+        if (
+            probe is None
+            or probe_manager is None
+            or not hasattr(probe_manager, "get_zero_ref_pos")
+            or not hasattr(probe, "get_offsets")
+            or not hasattr(probe, "get_status")
+        ):
+            self.gcode.respond_info(
+                "Home-drift measurement disabled: probe does not expose "
+                "the required Klipper probe interface")
+            self.measure_home_drift = False
+            return 0.
+        reference = probe_manager.get_zero_ref_pos()
+        if reference is None:
+            self.gcode.respond_info(
+                "Home-drift measurement disabled: no bed mesh "
+                "zero_reference_position is configured")
+            self.measure_home_drift = False
+            return 0.
+        x_offset, y_offset = probe.get_offsets()[:2]
+        self.gcode.run_script_from_command(
+            "G0 X%.6f Y%.6f" % (
+                reference[0] - x_offset,
+                reference[1] - y_offset,
+            ))
+        self.gcode.run_script_from_command(
+            "PROBE SAMPLES=1 SAMPLES_TOLERANCE_RETRIES=0")
+        measured = probe.get_status(
+            self.reactor.monotonic()).get("last_z_result")
+        if measured is None:
+            self.gcode.respond_info(
+                "Home-drift measurement disabled: probe did not report "
+                "last_z_result")
+            self.measure_home_drift = False
+            return 0.
+        measured = float(measured)
+        if self.home_drift_baseline is None:
+            self.home_drift_baseline = measured
+            drift = 0.
+        else:
+            drift = measured - self.home_drift_baseline
+        self.cumulative_home_drift_mm += drift
+        return drift
+
     def _append_record(self, record):
         if self.run_file is None:
             raise self.gcode.error("No bed expansion run file is active")
@@ -331,6 +386,9 @@ class BedExpansion:
         self.last_valid_z_mesh = None
         self.last_mesh_rejected = False
         self.consecutive_rejected_meshes = 0
+        self.home_drift_baseline = None
+        self.current_home_drift_mm = 0.
+        self.cumulative_home_drift_mm = 0.
         self.analysis_started_at = None
         self.next_scan_at = None
         try:
@@ -359,6 +417,11 @@ class BedExpansion:
                 _, level_command = self._find_leveler()
                 if level_command is not None:
                     self.gcode.run_script_from_command(level_command)
+            self.current_home_drift_mm = (
+                self._measure_home_drift()
+                if self.measure_home_drift and self.rehome_z_before_scan
+                else 0.
+            )
             if self.rehome_z_before_scan:
                 self.gcode.run_script_from_command("G28 Z")
             accepted = self._perform_mesh_scan(attempt)
@@ -454,6 +517,8 @@ class BedExpansion:
                 ],
                 "delta_from_previous": delta,
                 "metrics": metrics,
+                "home_drift_mm": self.current_home_drift_mm,
+                "cumulative_home_drift_mm": self.cumulative_home_drift_mm,
                 "reason": rejection_reason,
                 "consecutive_rejected_meshes":
                     self.consecutive_rejected_meshes,
@@ -508,6 +573,8 @@ class BedExpansion:
             "tolerance_mm": self.run["tolerance_mm"],
             "comparison_stable": stable if metrics is not None else None,
             "stable_window_count": self.stable_count,
+            "home_drift_mm": self.current_home_drift_mm,
+            "cumulative_home_drift_mm": self.cumulative_home_drift_mm,
         }
         self._append_record(record)
         self.sample_count += 1
@@ -688,6 +755,8 @@ class BedExpansion:
                 "--fps", str(self.render_fps),
                 "--dpi", str(self.render_dpi),
                 "--z-exaggeration", str(self.render_z_exaggeration),
+                "--apply-home-drift" if self.render_apply_home_drift
+                else "--no-apply-home-drift",
                 "--output", output_file,
             ],
             check=True,
@@ -845,6 +914,9 @@ class BedExpansion:
             "sample_count": self.sample_count,
             "stable_window_count": self.stable_count,
             "latest_metrics": self.latest_metrics,
+            "home_drift_mm": self.current_home_drift_mm,
+            "cumulative_home_drift_mm":
+                self.cumulative_home_drift_mm,
             "last_mesh_rejected": self.last_mesh_rejected,
             "consecutive_rejected_meshes":
                 self.consecutive_rejected_meshes,

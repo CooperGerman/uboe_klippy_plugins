@@ -18,6 +18,7 @@ class BedExpansionRenderTests(unittest.TestCase):
                                 [.2, .25, .3]],
                 "delta_from_previous": None,
                 "metrics": None,
+                "cumulative_home_drift_mm": 0.,
                 "mesh_params": {
                     "min_x": 10., "max_x": 20.,
                     "min_y": 10., "max_y": 20.,
@@ -32,6 +33,7 @@ class BedExpansionRenderTests(unittest.TestCase):
                                 [.25, .265, .28]],
                 "delta_from_previous": [[.02, -.02], [.05, -.02]],
                 "metrics": {"max_abs_delta_mm": .05},
+                "cumulative_home_drift_mm": .04,
                 "mesh_params": {
                     "min_x": 10., "max_x": 20.,
                     "min_y": 10., "max_y": 20.,
@@ -50,11 +52,11 @@ class BedExpansionRenderTests(unittest.TestCase):
     def test_prepare_frames_supports_each_mode(self):
         samples = self.samples()
         baseline = bed_expansion_render.prepare_frames(
-            samples, "baseline")
+            samples, "baseline", apply_home_drift=False)
         previous = bed_expansion_render.prepare_frames(
-            samples, "previous")
+            samples, "previous", apply_home_drift=False)
         absolute = bed_expansion_render.prepare_frames(
-            samples, "absolute")
+            samples, "absolute", apply_home_drift=False)
 
         self.assertAlmostEqual(float(baseline[1, 0, 0]), .02)
         self.assertAlmostEqual(float(previous[1, 1, 0]), .035)
@@ -66,6 +68,13 @@ class BedExpansionRenderTests(unittest.TestCase):
             self.samples(), "absolute")
         self.assertEqual(frames.shape, (2, 3, 3))
         self.assertAlmostEqual(float(frames[0, 1, 1]), .15)
+        self.assertAlmostEqual(float(frames[1, 0, 0]), .06)
+
+    def test_prepare_frames_can_disable_home_drift(self):
+        frames = bed_expansion_render.prepare_frames(
+            self.samples(), "absolute",
+            apply_home_drift=False)
+        self.assertAlmostEqual(float(frames[1, 0, 0]), .02)
 
     def test_prepare_frames_supports_raw_probed_data(self):
         frames = bed_expansion_render.prepare_frames(

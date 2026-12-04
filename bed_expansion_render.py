@@ -24,7 +24,9 @@ def load_samples(path):
     return samples
 
 
-def prepare_frames(samples, mode, data_source="mesh"):
+def prepare_frames(
+    samples, mode, data_source="mesh", apply_home_drift=True,
+):
     import numpy
 
     if data_source == "mesh":
@@ -42,7 +44,11 @@ def prepare_frames(samples, mode, data_source="mesh"):
             raise ValueError(
                 "sample %s has no %s matrix"
                 % (sample.get("sample_index"), data_source))
-        return numpy.asarray(matrix, dtype=float)
+        matrix = numpy.asarray(matrix, dtype=float)
+        if apply_home_drift:
+            matrix = matrix + float(
+                sample.get("cumulative_home_drift_mm", 0.))
+        return matrix
 
     baseline = get_matrix(samples[0])
     if baseline.ndim != 2 or not baseline.size:
@@ -85,6 +91,7 @@ def prepare_frames(samples, mode, data_source="mesh"):
 def render_gif(
     samples, output_path, mode="baseline", view="heatmap",
     fps=1.0, dpi=120, z_exaggeration=2.0, data_source="mesh",
+    apply_home_drift=True,
 ):
     import matplotlib
 
@@ -96,7 +103,8 @@ def render_gif(
     if z_exaggeration <= 0:
         raise ValueError("z_exaggeration must be above zero")
 
-    frames = prepare_frames(samples, mode, data_source)
+    frames = prepare_frames(
+        samples, mode, data_source, apply_home_drift)
     if not numpy.isfinite(frames).all():
         raise ValueError("sample data contains non-finite values")
 
@@ -244,6 +252,15 @@ def main():
     parser.add_argument(
         "--data-source", choices=("mesh", "probed"), default="mesh",
         help="interpolated Klipper mesh or raw probed points")
+    drift_group = parser.add_mutually_exclusive_group()
+    drift_group.add_argument(
+        "--apply-home-drift", dest="apply_home_drift",
+        action="store_true", default=True,
+        help="reintroduce accumulated Z-home drift into the mesh")
+    drift_group.add_argument(
+        "--no-apply-home-drift", dest="apply_home_drift",
+        action="store_false",
+        help="keep meshes normalized to each run's Z-home")
     parser.add_argument(
         "--output", help="Output GIF path (default: beside the JSONL file)")
     parser.add_argument(
@@ -271,7 +288,8 @@ def main():
         samples, output, mode=args.mode, view=args.view,
         fps=args.fps, dpi=args.dpi,
         z_exaggeration=args.z_exaggeration,
-        data_source=args.data_source))
+        data_source=args.data_source,
+        apply_home_drift=args.apply_home_drift))
 
 
 if __name__ == "__main__":
